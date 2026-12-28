@@ -131,7 +131,7 @@ export function AccountDetailModal({
     setSigningIn(true);
     try {
       const signedInUser = await signInWithGoogle();
-      if (!buyerName && signedInUser.displayName) {
+      if (!buyerName && signedInUser?.displayName) {
         setBuyerName(signedInUser.displayName);
       }
     } catch (err) {

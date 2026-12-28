@@ -2,9 +2,11 @@ import { initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   setPersistence,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -18,6 +20,12 @@ export const auth = getAuth(app);
 // Ensure login session persists reliably across reloads, Netlify deployments, and mobile restarts
 void setPersistence(auth, browserLocalPersistence).catch(() => {
   // Fallback gracefully if storage is restricted
+});
+
+// Complete any pending redirect sign-in on mobile/PWA browsers
+export const redirectResultPromise = getRedirectResult(auth).catch((err) => {
+  console.warn('Google redirect sign-in note:', err);
+  return null;
 });
 
 export const OperationType = {
@@ -86,12 +94,24 @@ async function testConnection() {
 
 void testConnection();
 
-export async function signInWithGoogle(): Promise<User> {
+export async function signInWithGoogle(): Promise<User | null> {
   await setPersistence(auth, browserLocalPersistence).catch(() => {});
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const result = await signInWithPopup(auth, provider);
-  return result.user;
+  try {
+    const result = await signInWithPopup(auth, provider);
+    return result.user;
+  } catch (err) {
+    const code = (err as { code?: string } | null)?.code ?? '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    throw err;
+  }
 }
 
 export async function signOutUser(): Promise<void> {

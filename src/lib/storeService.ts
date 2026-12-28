@@ -567,10 +567,16 @@ export async function fetchAdminsList(): Promise<AdminEntry[]> {
   const colPath = 'admins';
   try {
     const snap = await getDocs(query(collection(db, colPath), limit(50)));
-    return snap.docs.map((d) => ({
-      uid: d.id,
-      ...(d.data() as Omit<AdminEntry, 'uid'>),
-    }));
+    return snap.docs.map((d) => {
+      const data = d.data() as Partial<Omit<AdminEntry, 'uid'>>;
+      return {
+        uid: d.id,
+        email: typeof data.email === 'string' && data.email.trim() ? data.email.trim() : d.id,
+        label: typeof data.label === 'string' ? data.label : '',
+        grantedBy: typeof data.grantedBy === 'string' ? data.grantedBy : 'firebase-console',
+        createdAt: data.createdAt ?? null,
+      };
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, colPath);
   }
@@ -645,10 +651,21 @@ export async function addAdminEmail(params: { email: string; label: string }): P
   try {
     const existingSnap = await getDoc(directRef);
     if (existingSnap.exists()) {
-      await updateDoc(directRef, {
-        email,
-        label,
-      });
+      const existingData = existingSnap.data();
+      if (typeof existingData?.grantedBy === 'string' && existingData?.createdAt) {
+        await updateDoc(directRef, {
+          email,
+          label,
+        });
+      } else {
+        await deleteDoc(directRef);
+        await setDoc(directRef, {
+          email,
+          label,
+          grantedBy: actorUid,
+          createdAt: serverTimestamp(),
+        });
+      }
     } else {
       await setDoc(directRef, {
         email,

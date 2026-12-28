@@ -5,10 +5,7 @@ import {
   Copy,
   Database,
   ExternalLink,
-  Eye,
-  EyeOff,
   LayoutDashboard,
-  Lock,
   LogOut,
   Mail,
   Menu,
@@ -62,13 +59,6 @@ import {
   updateAccountStatus,
   updateOrderAdmin,
 } from '../lib/storeService';
-import {
-  fetchAdminAuthStatus,
-  loginAdminCredentials,
-  logoutAdminSession,
-  setupAdminCredentials,
-  type AdminAuthStatus,
-} from '../lib/adminAuthApi';
 import { signInWithGoogle, signOutUser } from '../lib/firebase';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { AccountCover } from './AccountCover';
@@ -118,17 +108,7 @@ export function AdminPanel({
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  // Server-verified username/password gate (Bearer token kept in React memory only)
-  const [appToken, setAppToken] = useState<string | null>(null);
-  const [appStatus, setAppStatus] = useState<AdminAuthStatus | null>(null);
-  const [appStatusLoading, setAppStatusLoading] = useState(true);
-  const [appUsername, setAppUsername] = useState('');
-  const [appPassword, setAppPassword] = useState('');
-  const [appPasswordConfirm, setAppPasswordConfirm] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [copiedHost, setCopiedHost] = useState(false);
-  const [appAuthBusy, setAppAuthBusy] = useState(false);
-  const [appAuthError, setAppAuthError] = useState('');
 
   // Accounts state
   const [accountSearch, setAccountSearch] = useState('');
@@ -179,25 +159,6 @@ export function AdminPanel({
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
-  const loadAppAuthStatus = useCallback(async (token: string | null) => {
-    setAppStatusLoading(true);
-    try {
-      const status = await fetchAdminAuthStatus(token);
-      setAppStatus(status);
-      if (token && !status.authenticated) {
-        setAppToken(null);
-      }
-    } catch (err) {
-      setAppAuthError(extractErrorMessage(err));
-    } finally {
-      setAppStatusLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadAppAuthStatus(null);
-  }, [loadAppAuthStatus]);
-
   useEffect(() => {
     setSettingsForm({
       storeName: settings.storeName,
@@ -219,10 +180,7 @@ export function AdminPanel({
     }, 4000);
   }, []);
 
-  // Detect whether /api/admin backend exists (false on static Netlify deploys -> use persistent Firebase Google Auth directly)
-  const isStaticHost = appStatus?.mode === 'static';
-  const serverGatePassed = isStaticHost || Boolean(appToken && appStatus?.authenticated);
-  const fullyUnlocked = Boolean(serverGatePassed && authReady && user && isAdmin);
+  const fullyUnlocked = Boolean(authReady && user && isAdmin);
 
   useEffect(() => {
     if (!fullyUnlocked) {
@@ -297,65 +255,7 @@ export function AdminPanel({
     );
   }, [orders, orderStatusFilter]);
 
-  const handleAppLogin = async (e: FormEvent) => {
-    e.preventDefault();
-    setAppAuthError('');
-    setAppAuthBusy(true);
-    try {
-      const result = await loginAdminCredentials(appUsername, appPassword);
-      setAppToken(result.token);
-      setAppStatus({
-        mode: 'server',
-        configured: true,
-        source: appStatus?.source ?? 'claimed',
-        authenticated: true,
-        username: result.username,
-      });
-      setAppPassword('');
-    } catch (err) {
-      setAppAuthError(extractErrorMessage(err));
-    } finally {
-      setAppAuthBusy(false);
-    }
-  };
-
-  const handleAppSetup = async (e: FormEvent) => {
-    e.preventDefault();
-    setAppAuthError('');
-    if (appPassword !== appPasswordConfirm) {
-      setAppAuthError('Passwords do not match.');
-      return;
-    }
-    setAppAuthBusy(true);
-    try {
-      const result = await setupAdminCredentials(appUsername, appPassword);
-      setAppToken(result.token);
-      setAppStatus({
-        mode: 'server',
-        configured: true,
-        source: 'claimed',
-        authenticated: true,
-        username: result.username,
-      });
-      setAppPassword('');
-      setAppPasswordConfirm('');
-    } catch (err) {
-      setAppAuthError(extractErrorMessage(err));
-    } finally {
-      setAppAuthBusy(false);
-    }
-  };
-
-  const handleLockAndSignOut = async () => {
-    await logoutAdminSession(appToken);
-    setAppToken(null);
-    setAppStatus((prev) =>
-      prev
-        ? prev.mode === 'static'
-          ? prev
-          : { ...prev, authenticated: false, username: null }
-        : prev,
-    );
+  const handleSignOut = async () => {
     if (user) {
       await signOutUser();
     }
@@ -575,146 +475,7 @@ export function AdminPanel({
 
   const firestoreAdminEmailsUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firebaseConfig.firestoreDatabaseId}/data/~2FadminEmails`;
 
-  // Loading initial server auth status
-  if (appStatusLoading) {
-    return (
-      <div className="min-h-screen bg-[#080B12] flex items-center justify-center p-6">
-        <p className="text-sm text-slate-400">Loading Admin App...</p>
-      </div>
-    );
-  }
-
-  // Gate 1: Server-verified Username & Password Login (skipped on static Netlify deploys where /api/admin is absent)
-  if (!isStaticHost && (!appToken || !appStatus?.authenticated)) {
-    const needsSetup = appStatus?.configured === false;
-    return (
-      <div className="min-h-screen bg-[#080B12] flex items-center justify-center p-4">
-        <div className="w-full max-w-sm bg-[#0F1623] border border-slate-800 rounded-2xl p-7 sm:p-8 space-y-6">
-          <div className="text-center space-y-4">
-            <AdminLogoShowcase
-              storeName={settings.storeName}
-              sellerName={settings.sellerName}
-              whatsappNumber={settings.whatsappNumber}
-              whatsappDisplay={settings.whatsappDisplay}
-              size="compact"
-            />
-            <div>
-              <h1 className="font-display text-3xl font-bold text-white">
-                {needsSetup ? 'Set Up Admin Login' : 'Vinu Admin'}
-              </h1>
-              <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
-                {needsSetup
-                  ? 'Create your admin username and password for first-time setup. It is securely hashed on the server.'
-                  : `Sign in to manage ${settings.storeName} accounts and buyer orders.`}
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={needsSetup ? handleAppSetup : handleAppLogin} className="space-y-4">
-            <div>
-              <label htmlFor="admin-username" className="block text-xs font-medium text-slate-300 mb-1.5">
-                Username
-              </label>
-              <input
-                id="admin-username"
-                type="text"
-                autoComplete="username"
-                required
-                minLength={3}
-                maxLength={40}
-                value={appUsername}
-                onChange={(e) => setAppUsername(e.target.value)}
-                placeholder="Enter username"
-                className="w-full px-3.5 py-2.5 bg-[#080B12] border border-slate-700 focus:border-sky-400 rounded-lg text-sm text-white placeholder:text-slate-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="admin-password" className="block text-xs font-medium text-slate-300 mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  id="admin-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={needsSetup ? 'new-password' : 'current-password'}
-                  required
-                  minLength={6}
-                  maxLength={128}
-                  value={appPassword}
-                  onChange={(e) => setAppPassword(e.target.value)}
-                  placeholder="Enter password"
-                  className="w-full pl-3.5 pr-10 py-2.5 bg-[#080B12] border border-slate-700 focus:border-sky-400 rounded-lg text-sm text-white placeholder:text-slate-500 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white cursor-pointer"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            {needsSetup && (
-              <div>
-                <label htmlFor="admin-password-confirm" className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Confirm Password
-                </label>
-                <input
-                  id="admin-password-confirm"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  required
-                  minLength={6}
-                  maxLength={128}
-                  value={appPasswordConfirm}
-                  onChange={(e) => setAppPasswordConfirm(e.target.value)}
-                  placeholder="Re-enter password"
-                  className="w-full px-3.5 py-2.5 bg-[#080B12] border border-slate-700 focus:border-sky-400 rounded-lg text-sm text-white placeholder:text-slate-500 focus:outline-none"
-                />
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={appAuthBusy}
-              className="w-full px-5 py-3 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm rounded-lg transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {appAuthBusy
-                ? needsSetup
-                  ? 'Saving...'
-                  : 'Signing in...'
-                : needsSetup
-                  ? 'Save & Open Admin Panel'
-                  : 'Sign In'}
-            </button>
-          </form>
-
-          {appAuthError && (
-            <p className="text-xs text-rose-400 text-center leading-relaxed" role="alert">
-              {appAuthError}
-            </p>
-          )}
-
-          <div className="space-y-3 pt-2 border-t border-slate-800">
-            <PWAInstallButton variant="full" label="Install Admin App" />
-            <button
-              type="button"
-              onClick={onBackToStore}
-              className="w-full inline-flex items-center justify-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors cursor-pointer py-1"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Return to Storefront
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Gate 2: Checking Firebase Google Auth for database writes
+  // Checking Firebase Google Auth for database access
   if (!authReady || (user && checkingAdmin)) {
     return (
       <div className="min-h-screen bg-[#080B12] flex items-center justify-center p-6">
@@ -723,27 +484,24 @@ export function AdminPanel({
     );
   }
 
-  // Gate 2: Connect authorized Google account for Firestore rules
+  // Primary Admin Sign-In: Google Account secured by Firebase Auth & Firestore Rules
   if (!user) {
     return (
       <div className="min-h-screen bg-[#080B12] flex items-center justify-center p-4">
-        <div className="w-full max-w-sm bg-[#0F1623] border border-slate-800 rounded-2xl p-8 text-center space-y-5">
-          <StoreLogo
-            alt="Vinu Store"
-            className="w-16 h-16 rounded-xl object-cover object-top mx-auto border border-slate-700"
+        <div className="w-full max-w-sm bg-[#0F1623] border border-slate-800 rounded-2xl p-7 sm:p-8 text-center space-y-5">
+          <AdminLogoShowcase
+            storeName={settings.storeName}
+            sellerName={settings.sellerName}
+            whatsappNumber={settings.whatsappNumber}
+            whatsappDisplay={settings.whatsappDisplay}
+            size="compact"
           />
           <div>
             <h1 className="font-display text-3xl font-bold text-white">
-              Connect Database
+              Vinu Admin
             </h1>
             <p className="text-sm text-slate-400 mt-1.5 leading-relaxed">
-              {isStaticHost
-                ? `Sign in with your approved Google account to manage ${settings.storeName} listings and orders. Your login stays saved on this device.`
-                : (
-                  <>
-                    Signed in as <span className="text-white font-medium">{appStatus?.username}</span>. Connect your authorized Google account to load orders and edit store listings securely.
-                  </>
-                )}
+              Sign in with your approved Google (Gmail) account to manage {settings.storeName} accounts, screenshots, and buyer orders.
             </p>
           </div>
           <button
@@ -752,7 +510,7 @@ export function AdminPanel({
             onClick={() => void handleGoogleSignIn()}
             className="w-full px-5 py-3 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm rounded-lg transition-colors cursor-pointer disabled:opacity-60"
           >
-            {signingIn ? 'Connecting...' : 'Connect with Google'}
+            {signingIn ? 'Connecting...' : 'Sign in with Google'}
           </button>
           {authError && (
             <div className="space-y-3" role="alert">
@@ -798,23 +556,14 @@ export function AdminPanel({
 
           <div className="pt-2 border-t border-slate-800 space-y-3">
             <PWAInstallButton variant="full" label="Install Admin App" />
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <button
-                type="button"
-                onClick={() => void handleLockAndSignOut()}
-                className="inline-flex items-center gap-1 hover:text-white cursor-pointer"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                {isStaticHost ? 'Reset' : 'Lock Panel'}
-              </button>
-              <button
-                type="button"
-                onClick={onBackToStore}
-                className="hover:text-white cursor-pointer"
-              >
-                View Store
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onBackToStore}
+              className="w-full inline-flex items-center justify-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors cursor-pointer py-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Return to Storefront
+            </button>
           </div>
         </div>
       </div>
@@ -862,7 +611,7 @@ export function AdminPanel({
               </li>
             </ol>
             <p className="text-[11px] text-slate-400 pt-1">
-              Or sign in with <span className="text-sky-300">{BOOTSTRAPPED_ADMIN_EMAIL}</span> and add it inside Admins → Allow Any Gmail.
+              Or tap <span className="text-white font-medium">Switch Google Account</span> below to sign in with <span className="text-sky-300">{BOOTSTRAPPED_ADMIN_EMAIL}</span>.
             </p>
           </div>
 
@@ -870,6 +619,28 @@ export function AdminPanel({
             <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 text-left">
               {recheckFeedback}
             </p>
+          )}
+
+          {authError && (
+            <div className="space-y-2" role="alert">
+              <p className="text-xs text-rose-400 leading-relaxed">{authError}</p>
+              {isUnauthorizedDomainError && currentHostname && (
+                <div className="bg-[#080B12] border border-amber-500/35 rounded-xl p-3 text-left space-y-2">
+                  <p className="text-xs font-semibold text-amber-300">
+                    Add <span className="font-mono">{currentHostname}</span> to Firebase Authorized domains
+                  </p>
+                  <a
+                    href={firebaseAuthSettingsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold rounded-lg transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open Firebase Auth Settings
+                  </a>
+                </div>
+              )}
+            </div>
           )}
 
           <div className="space-y-2.5 pt-1">
@@ -897,17 +668,18 @@ export function AdminPanel({
             <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
               <button
                 type="button"
-                onClick={() => void signOutUser()}
-                className="flex-1 px-4 py-2.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm rounded-lg transition-colors cursor-pointer"
+                disabled={signingIn}
+                onClick={() => void handleGoogleSignIn()}
+                className="flex-1 px-4 py-2.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm rounded-lg transition-colors cursor-pointer disabled:opacity-60"
               >
-                Switch Google Account
+                {signingIn ? 'Switching...' : 'Switch Google Account'}
               </button>
               <button
                 type="button"
-                onClick={() => void handleLockAndSignOut()}
+                onClick={() => void handleSignOut()}
                 className="flex-1 px-4 py-2.5 border border-slate-700 hover:border-slate-500 text-slate-200 text-sm font-medium rounded-lg transition-colors cursor-pointer"
               >
-                {isStaticHost ? 'Back to Login' : 'Lock Panel'}
+                Sign Out
               </button>
             </div>
           </div>
@@ -980,18 +752,16 @@ export function AdminPanel({
             View Public Store
           </button>
           <div className="px-3.5 py-1.5">
-            <p className="text-xs text-white font-medium truncate">
-              {appStatus?.source === 'firebase' ? 'Google Admin' : appStatus?.username}
-            </p>
+            <p className="text-xs text-white font-medium truncate">Google Admin</p>
             <p className="text-xs text-slate-500 truncate">{user.email}</p>
           </div>
           <button
             type="button"
-            onClick={() => void handleLockAndSignOut()}
+            onClick={() => void handleSignOut()}
             className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-sm text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer whitespace-nowrap"
           >
             <LogOut className="w-4 h-4" />
-            {appStatus?.source === 'firebase' ? 'Sign Out' : 'Lock & Sign Out'}
+            Sign Out
           </button>
         </div>
       </aside>
@@ -1059,11 +829,11 @@ export function AdminPanel({
               </button>
               <button
                 type="button"
-                onClick={() => void handleLockAndSignOut()}
+                onClick={() => void handleSignOut()}
                 className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-sm text-rose-300 hover:bg-rose-500/10 cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
-                Lock & Sign Out
+                Sign Out
               </button>
             </div>
           </aside>
@@ -1880,17 +1650,9 @@ export function AdminPanel({
                 <div className="border-t border-slate-800 pt-4 space-y-3 text-sm">
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <p className="text-white font-medium">
-                        {appStatus?.source === 'firebase'
-                          ? 'Persistent Google Admin Login'
-                          : `App Login: ${appStatus?.username}`}
-                      </p>
+                      <p className="text-white font-medium">Persistent Google Admin Login</p>
                       <p className="text-xs text-slate-400">
-                        {appStatus?.source === 'firebase'
-                          ? 'Protected by Google Sign-In & Firestore Rules (stays signed in on Netlify)'
-                          : appStatus?.source === 'env'
-                            ? 'Managed by server environment secrets'
-                            : 'Secured by server-side scrypt password hash'}
+                        Protected by Google Sign-In &amp; Firestore Rules (works consistently on both AI Studio and Netlify)
                       </p>
                     </div>
                     <span className="text-xs text-sky-400 font-medium">Active</span>
