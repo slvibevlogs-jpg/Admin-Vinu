@@ -1,0 +1,201 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Barlow Condensed", "Plus Jakarta Sans", sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #080b12;
+  --color-surface: #0f1623;
+  --color-surface-elevated: #141d2e;
+}
+
+@layer base {
+  html {
+    background-color: #f8fafc;
+    color: #0f172a;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  html.dark {
+    background-color: #080b12;
+    color: #f1f5f9;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle tactical grid pattern for fallback account covers */
+.cover-grid {
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Animated Admin Logo keyframes (compositor-only: transform & opacity) */
+@keyframes vinuSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes vinuSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes vinuFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes vinuHaloBreath {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes vinuWpRipple {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes vinuShineSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.35;
+  }
+  60% {
+    opacity: 0.25;
+  }
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes vinuFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vinu-spin-slow {
+  animation: vinuSpinSlow 14s linear infinite;
+}
+
+.vinu-spin-reverse {
+  animation: vinuSpinReverse 20s linear infinite;
+}
+
+.vinu-float {
+  animation: vinuFloat 5.5s ease-in-out infinite;
+}
+
+.vinu-halo {
+  animation: vinuHaloBreath 4.2s ease-in-out infinite;
+}
+
+.vinu-wp-ripple {
+  animation: vinuWpRipple 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.vinu-shine {
+  animation: vinuShineSweep 5.5s ease-in-out infinite;
+}
+
+.vinu-fade-up {
+  animation: vinuFadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vinu-orbit-border {
+  background: conic-gradient(
+    from 0deg,
+    rgba(56, 189, 248, 0.95) 0deg,
+    rgba(56, 189, 248, 0.1) 70deg,
+    rgba(245, 158, 11, 0.95) 140deg,
+    rgba(245, 158, 11, 0.1) 210deg,
+    rgba(16, 185, 129, 0.8) 280deg,
+    rgba(56, 189, 248, 0.1) 330deg,
+    rgba(56, 189, 248, 0.95) 360deg
+  );
+}
+
+/* Slim theme-aware scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+html.dark ::-webkit-scrollbar-track {
+  background: #080b12;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background: #1e293b;
+}
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}

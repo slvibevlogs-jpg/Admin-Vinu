@@ -1,0 +1,6 @@
+{
+  "name": "Vinu Store",
+  "description": "Trusted SG Region Free Fire account store with instant WhatsApp handover and a separate protected Admin Panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,370 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function emailToKey(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isApprovedAdminEmail() {
+      let email = request.auth.token.email;
+      return email is string && email.size() >= 3 && email.size() <= 150 &&
+        exists(/databases/$(database)/documents/adminEmails/$(emailToKey(email))) &&
+        get(/databases/$(database)/documents/adminEmails/$(emailToKey(email))).data.email.lower() == email.lower();
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'slvibevlogs@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        isApprovedAdminEmail()
+      );
+    }
+
+    function isValidHttpsOrEmpty(val, maxLen) {
+      return val is string &&
+        val.size() <= maxLen &&
+        (val.size() == 0 || val.matches('^https://.+'));
+    }
+
+    function isValidMediaRef(val, maxLen) {
+      return val is string &&
+        val.size() >= 1 &&
+        val.size() <= maxLen &&
+        (val.matches('^https://.+') || val.matches('^media://[a-zA-Z0-9_\\-]+$'));
+    }
+
+    function isValidMediaRefOrEmpty(val, maxLen) {
+      return val is string &&
+        val.size() <= maxLen &&
+        (val.size() == 0 || val.matches('^https://.+') || val.matches('^media://[a-zA-Z0-9_\\-]+$'));
+    }
+
+    function getAccountDoc(id) {
+      return get(/databases/$(database)/documents/accounts/$(id));
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidAccount(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.gameUid is string && data.gameUid.size() <= 24 && data.gameUid.matches('^[0-9]*$') &&
+        data.priceLkr is number && data.priceLkr > 0 && data.priceLkr <= 10000000 &&
+        (!('originalPriceLkr' in data) || (data.originalPriceLkr is number && data.originalPriceLkr >= 0 && data.originalPriceLkr <= 10000000)) &&
+        data.region is string && data.region in ['SG', 'IND', 'BD', 'ME', 'TH', 'ID', 'Other'] &&
+        data.level is number && data.level >= 1 && data.level <= 100 &&
+        data.likes is number && data.likes >= 0 && data.likes <= 10000000 &&
+        data.rank is string && data.rank in ['Grandmaster', 'Master', 'Heroic', 'Diamond', 'Platinum', 'Gold', 'Unranked'] &&
+        data.bindType is string && data.bindType in ['Facebook', 'Google', 'VK', 'Twitter'] &&
+        data.evoCount is number && data.evoCount >= 0 && data.evoCount <= 50 &&
+        data.evoHighlights is string && data.evoHighlights.size() <= 400 &&
+        data.bundlesHighlights is string && data.bundlesHighlights.size() <= 400 &&
+        data.description is string && data.description.size() <= 1500 &&
+        data.coverTheme is string && data.coverTheme in ['obsidian-cyan', 'molten-gold', 'crimson-blaze', 'frost-blue', 'emerald-venom'] &&
+        isValidMediaRefOrEmpty(data.imageUrl, 500) &&
+        (!('videoUrl' in data) || isValidHttpsOrEmpty(data.videoUrl, 500)) &&
+        data.galleryUrls is list && data.galleryUrls.size() <= 8 &&
+        (data.galleryUrls.size() == 0 || isValidMediaRef(data.galleryUrls[0], 500)) &&
+        (data.galleryUrls.size() <= 1 || isValidMediaRef(data.galleryUrls[1], 500)) &&
+        (data.galleryUrls.size() <= 2 || isValidMediaRef(data.galleryUrls[2], 500)) &&
+        (data.galleryUrls.size() <= 3 || isValidMediaRef(data.galleryUrls[3], 500)) &&
+        (data.galleryUrls.size() <= 4 || isValidMediaRef(data.galleryUrls[4], 500)) &&
+        (data.galleryUrls.size() <= 5 || isValidMediaRef(data.galleryUrls[5], 500)) &&
+        (data.galleryUrls.size() <= 6 || isValidMediaRef(data.galleryUrls[6], 500)) &&
+        (data.galleryUrls.size() <= 7 || isValidMediaRef(data.galleryUrls[7], 500)) &&
+        data.status is string && data.status in ['available', 'reserved', 'sold'] &&
+        data.featured is bool &&
+        data.createdBy is string && isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasExactAccountKeys(data) {
+      let required = [
+        'title', 'gameUid', 'priceLkr', 'region', 'level', 'likes', 'rank',
+        'bindType', 'evoCount', 'evoHighlights', 'bundlesHighlights',
+        'description', 'coverTheme', 'imageUrl', 'galleryUrls', 'status',
+        'featured', 'createdBy', 'createdAt', 'updatedAt'
+      ];
+      let allowed = [
+        'title', 'gameUid', 'priceLkr', 'originalPriceLkr', 'region', 'level',
+        'likes', 'rank', 'bindType', 'evoCount', 'evoHighlights', 'bundlesHighlights',
+        'description', 'coverTheme', 'imageUrl', 'videoUrl', 'galleryUrls', 'status',
+        'featured', 'createdBy', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) && data.keys().hasOnly(allowed);
+    }
+
+    function isValidMediaAsset(data) {
+      let allowed = ['dataUrl', 'mimeType', 'createdBy', 'createdAt'];
+      return data.keys().hasAll(allowed) && data.keys().hasOnly(allowed) &&
+        data.mimeType is string && data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+        data.dataUrl is string && data.dataUrl.size() >= 30 && data.dataUrl.size() <= 200000 &&
+        data.dataUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]{16}.*') &&
+        data.createdBy is string && isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return isValidId(data.accountId) &&
+        data.accountTitle is string && data.accountTitle.size() >= 3 && data.accountTitle.size() <= 120 &&
+        data.accountGameUid is string && data.accountGameUid.size() <= 24 &&
+        data.accountPriceLkr is number && data.accountPriceLkr > 0 && data.accountPriceLkr <= 10000000 &&
+        isValidId(data.buyerUid) &&
+        data.buyerEmail is string && data.buyerEmail.size() >= 3 && data.buyerEmail.size() <= 150 &&
+        data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 80 &&
+        data.buyerPhone is string && data.buyerPhone.size() >= 7 && data.buyerPhone.size() <= 20 && data.buyerPhone.matches('^[0-9+\\-\\s]+$') &&
+        data.paymentMethod is string && data.paymentMethod in ['Bank Transfer', 'EzCash', 'mCash', 'Direct Meet'] &&
+        data.buyerNote is string && data.buyerNote.size() <= 400 &&
+        data.status is string && data.status in ['pending', 'contacted', 'completed', 'cancelled'] &&
+        data.adminNote is string && data.adminNote.size() <= 400 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasExactOrderKeys(data) {
+      let allowed = [
+        'accountId', 'accountTitle', 'accountGameUid', 'accountPriceLkr',
+        'buyerUid', 'buyerEmail', 'buyerName', 'buyerPhone',
+        'paymentMethod', 'buyerNote', 'status', 'adminNote',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(allowed) && data.keys().hasOnly(allowed);
+    }
+
+    function isValidStoreSettings(data) {
+      let required = [
+        'storeName', 'sellerName', 'tagline', 'whatsappDisplay',
+        'whatsappNumber', 'announcement', 'paymentInfo', 'updatedAt'
+      ];
+      let allowed = [
+        'storeName', 'sellerName', 'tagline', 'whatsappDisplay',
+        'whatsappNumber', 'announcement', 'paymentInfo',
+        'whatsappChannelUrl', 'youtubeUrl', 'updatedAt'
+      ];
+      return data.keys().hasAll(required) && data.keys().hasOnly(allowed) &&
+        data.storeName is string && data.storeName.size() >= 2 && data.storeName.size() <= 60 &&
+        data.sellerName is string && data.sellerName.size() >= 2 && data.sellerName.size() <= 60 &&
+        data.tagline is string && data.tagline.size() <= 140 &&
+        data.whatsappDisplay is string && data.whatsappDisplay.size() >= 7 && data.whatsappDisplay.size() <= 24 &&
+        data.whatsappNumber is string && data.whatsappNumber.size() >= 9 && data.whatsappNumber.size() <= 15 && data.whatsappNumber.matches('^[0-9]+$') &&
+        data.announcement is string && data.announcement.size() <= 160 &&
+        data.paymentInfo is string && data.paymentInfo.size() <= 500 &&
+        (!('whatsappChannelUrl' in data) || isValidHttpsOrEmpty(data.whatsappChannelUrl, 300)) &&
+        (!('youtubeUrl' in data) || isValidHttpsOrEmpty(data.youtubeUrl, 300)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      let allowed = ['email', 'label', 'grantedBy', 'createdAt'];
+      return data.keys().hasAll(allowed) && data.keys().hasOnly(allowed) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        data.label is string && data.label.size() <= 80 &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------- /accounts/{accountId} ----------
+    // Public catalog read; strictly admin-only mutations
+    match /accounts/{accountId} {
+      allow get: if isValidId(accountId);
+      allow list: if true;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(accountId) &&
+        hasExactAccountKeys(incoming()) &&
+        isValidAccount(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(accountId) &&
+        isValidAccount(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'gameUid', 'priceLkr', 'originalPriceLkr', 'region', 'level',
+          'likes', 'rank', 'bindType', 'evoCount', 'evoHighlights', 'bundlesHighlights',
+          'description', 'coverTheme', 'imageUrl', 'videoUrl', 'galleryUrls', 'status',
+          'featured', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(accountId) && isAdmin();
+    }
+
+    // ---------- /media/{mediaId} ----------
+    // Compressed screenshot uploads from admin gallery; readable individually by ID, no collection list
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(mediaId) &&
+        isValidMediaAsset(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+
+      allow update: if false;
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+
+    // ---------- /orders/{orderId} ----------
+    // Buyer PII isolated to owner or verified admin
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isVerifiedUser() && (
+        existing().buyerUid == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isVerifiedUser() && (
+        resource.data.buyerUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        hasExactOrderKeys(incoming()) &&
+        isValidOrder(incoming()) &&
+        incoming().buyerUid == request.auth.uid &&
+        incoming().buyerEmail == request.auth.token.email &&
+        incoming().status == 'pending' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/accounts/$(incoming().accountId)) &&
+        getAccountDoc(incoming().accountId).data.status != 'sold' &&
+        incoming().accountPriceLkr == getAccountDoc(incoming().accountId).data.priceLkr &&
+        incoming().accountTitle == getAccountDoc(incoming().accountId).data.title &&
+        incoming().accountGameUid == getAccountDoc(incoming().accountId).data.gameUid;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().accountId == existing().accountId &&
+        incoming().accountTitle == existing().accountTitle &&
+        incoming().accountGameUid == existing().accountGameUid &&
+        incoming().accountPriceLkr == existing().accountPriceLkr &&
+        incoming().buyerUid == existing().buyerUid &&
+        incoming().buyerEmail == existing().buyerEmail &&
+        incoming().buyerName == existing().buyerName &&
+        incoming().buyerPhone == existing().buyerPhone &&
+        incoming().paymentMethod == existing().paymentMethod &&
+        incoming().buyerNote == existing().buyerNote &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+          ) ||
+          (
+            existing().buyerUid == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().adminNote == existing().adminNote &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // ---------- /settings/{settingId} ----------
+    // Public store config (non-PII), admin-only edits
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'store';
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(settingId) &&
+        settingId == 'store' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(settingId) &&
+        settingId == 'store' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'storeName', 'sellerName', 'tagline', 'whatsappDisplay',
+          'whatsappNumber', 'announcement', 'paymentInfo',
+          'whatsappChannelUrl', 'youtubeUrl', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ---------- /admins/{adminUid} ----------
+    // Strict RBAC management (prevents self-assigned privilege escalation)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isVerifiedUser() && (
+        request.auth.uid == adminUid || isAdmin()
+      );
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(adminUid) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // ---------- /adminEmails/{emailKey} ----------
+    // Collision-safe allowlist so the owner can approve any Gmail without looking up UIDs
+    match /adminEmails/{emailKey} {
+      allow get: if isValidId(emailKey) && isVerifiedUser() && (
+        emailToKey(request.auth.token.email) == emailKey || isAdmin()
+      );
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(emailKey) &&
+        isValidAdminRecord(incoming()) &&
+        emailToKey(incoming().email) == emailKey &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+
+      allow update: if false;
+      allow delete: if isValidId(emailKey) && isAdmin();
+    }
+  }
+}

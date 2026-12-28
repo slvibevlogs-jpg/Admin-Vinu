@@ -1,0 +1,184 @@
+name: Build Admin APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: 'Published Vinu Store Admin URL (must start with https://)'
+        required: false
+        default: 'https://ais-pre-gid5f2356onymym46n7pix-730380748586.asia-southeast1.run.app/admin'
+        type: string
+      app_name:
+        description: 'Android App Name'
+        required: false
+        default: 'Vinu Store Admin'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    env:
+      CI: 'true'
+      DEFAULT_APP_URL: 'https://ais-pre-gid5f2356onymym46n7pix-730380748586.asia-southeast1.run.app/admin'
+      DEFAULT_APP_NAME: 'Vinu Store Admin'
+      INPUT_APP_URL: ${{ inputs.app_url }}
+      INPUT_APP_NAME: ${{ inputs.app_name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses >/dev/null || true
+          fi
+
+      - name: Prepare Capacitor Android wrapper
+        run: |
+          rm -rf apk-wrapper
+          mkdir -p apk-wrapper/www
+          echo '<!doctype html><html><head><meta charset="utf-8"><title>Vinu Store Admin</title></head><body>Vinu Store Admin</body></html>' > apk-wrapper/www/index.html
+          cd apk-wrapper
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          node <<'EOF'
+          const fs = require('fs');
+          const rawUrl = (process.env.INPUT_APP_URL || process.env.DEFAULT_APP_URL || '').trim();
+          const rawName = (process.env.INPUT_APP_NAME || process.env.DEFAULT_APP_NAME || 'Vinu Store Admin').trim();
+          let parsed;
+          try {
+            parsed = new URL(rawUrl);
+          } catch (err) {
+            console.error('Invalid app_url:', rawUrl);
+            process.exit(1);
+          }
+          if (parsed.protocol !== 'https:') {
+            console.error('app_url must start with https://');
+            process.exit(1);
+          }
+          const config = {
+            appId: 'com.vinustore.admin',
+            appName: rawName.slice(0, 40),
+            webDir: 'www',
+            server: {
+              url: parsed.toString(),
+              cleartext: false,
+              allowNavigation: [
+                parsed.host,
+                '*.firebaseapp.com',
+                '*.googleapis.com',
+                'accounts.google.com',
+                'wa.me',
+              ],
+            },
+            android: {
+              backgroundColor: '#080B12',
+            },
+          };
+          fs.writeFileSync('capacitor.config.json', JSON.stringify(config, null, 2));
+          console.log('Generated capacitor.config.json for:', config.server.url);
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Apply Vinu Store launcher icon
+        run: |
+          SRC_ICON="public/pwa-192x192.png"
+          if [ ! -f "$SRC_ICON" ] && [ -f "public/pwa-512x512.png" ]; then
+            SRC_ICON="public/pwa-512x512.png"
+          fi
+          MASK_ICON="public/pwa-maskable-512x512.png"
+          RES="apk-wrapper/android/app/src/main/res"
+          if [ -f "$SRC_ICON" ] && [ -d "$RES" ]; then
+            rm -f "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+            for spec in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
+              dir="${spec%%:*}"
+              size="${spec##*:}"
+              mkdir -p "$RES/$dir"
+              if command -v magick >/dev/null 2>&1; then
+                magick "$SRC_ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/$dir/ic_launcher.png"
+                magick "$SRC_ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/$dir/ic_launcher_round.png"
+                [ -f "$MASK_ICON" ] && magick "$MASK_ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/$dir/ic_launcher_foreground.png"
+              elif command -v convert >/dev/null 2>&1; then
+                convert "$SRC_ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/$dir/ic_launcher.png"
+                convert "$SRC_ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/$dir/ic_launcher_round.png"
+                [ -f "$MASK_ICON" ] && convert "$MASK_ICON" -resize "${size}x${size}^" -gravity center -extent "${size}x${size}" "$RES/$dir/ic_launcher_foreground.png"
+              else
+                cp "$SRC_ICON" "$RES/$dir/ic_launcher.png"
+                cp "$SRC_ICON" "$RES/$dir/ic_launcher_round.png"
+                [ -f "$MASK_ICON" ] && cp "$MASK_ICON" "$RES/$dir/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+
+      - name: Configure Gradle SDK path and memory
+        working-directory: apk-wrapper/android
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "sdk.dir=$SDK_DIR" > local.properties
+          if ! grep -q 'org.gradle.jvmargs' gradle.properties 2>/dev/null; then
+            echo 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8' >> gradle.properties
+          fi
+          chmod +x gradlew
+
+      - name: Build Debug APK
+        working-directory: apk-wrapper/android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare direct APK file
+        run: |
+          APK_PATH="apk-wrapper/android/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "APK not found at $APK_PATH"
+            exit 1
+          fi
+          cp "$APK_PATH" VinuStore-Admin.apk
+          ls -lh VinuStore-Admin.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: VinuStore-Admin-APK
+          path: VinuStore-Admin.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish direct APK to GitHub Releases
+        continue-on-error: true
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: latest
+          name: Vinu Store Admin APK (Latest)
+          body: |
+            Direct Android APK build for Vinu Store Admin Panel.
+            Download **VinuStore-Admin.apk** below and install directly on Android (no unzip needed).
+          files: VinuStore-Admin.apk
+          make_latest: true

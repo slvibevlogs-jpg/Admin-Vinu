@@ -1,0 +1,421 @@
+{
+  "entities": {
+    "Account": {
+      "title": "Free Fire Account",
+      "description": "A Free Fire game account listing published exclusively by Vinu Store admins.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Listing headline shown on the storefront."
+        },
+        "gameUid": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[0-9]*$",
+          "description": "Numeric Free Fire UID (optional)."
+        },
+        "priceLkr": {
+          "type": "number",
+          "description": "Selling price in Sri Lankan Rupees (LKR)."
+        },
+        "originalPriceLkr": {
+          "type": "number",
+          "description": "Optional previous price in LKR to show a discount."
+        },
+        "region": {
+          "type": "string",
+          "enum": ["SG", "IND", "BD", "ME", "TH", "ID", "Other"],
+          "description": "Server region for the Free Fire account."
+        },
+        "level": {
+          "type": "number",
+          "description": "Account player level (1 to 100)."
+        },
+        "likes": {
+          "type": "number",
+          "description": "Total profile likes count."
+        },
+        "rank": {
+          "type": "string",
+          "enum": ["Grandmaster", "Master", "Heroic", "Diamond", "Platinum", "Gold", "Unranked"],
+          "description": "Current or peak rank badge."
+        },
+        "bindType": {
+          "type": "string",
+          "enum": ["Facebook", "Google", "VK", "Twitter"],
+          "description": "Primary login bind platform."
+        },
+        "evoCount": {
+          "type": "number",
+          "description": "Number of Evo gun skins unlocked."
+        },
+        "evoHighlights": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Summary of Evo guns and levels."
+        },
+        "bundlesHighlights": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Summary of rare bundles, passes, and collectibles."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1500,
+          "description": "Full account description and handover notes."
+        },
+        "coverTheme": {
+          "type": "string",
+          "enum": ["obsidian-cyan", "molten-gold", "crimson-blaze", "frost-blue", "emerald-venom"],
+          "description": "Built-in cover theme used when no image URL is set or if an image fails to load."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional HTTPS cover image URL or media://{mediaId} reference."
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional HTTPS account showcase video link (e.g., YouTube)."
+        },
+        "galleryUrls": {
+          "type": "array",
+          "description": "Optional additional HTTPS or media://{mediaId} screenshot references (max 8)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["available", "reserved", "sold"],
+          "description": "Availability state of the account."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether the listing is prioritized in the storefront catalog."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the admin who created the listing."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when listing was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when listing was last modified."
+        }
+      },
+      "required": [
+        "title",
+        "gameUid",
+        "priceLkr",
+        "region",
+        "level",
+        "likes",
+        "rank",
+        "bindType",
+        "evoCount",
+        "evoHighlights",
+        "bundlesHighlights",
+        "description",
+        "coverTheme",
+        "imageUrl",
+        "galleryUrls",
+        "status",
+        "featured",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Purchase Order",
+      "description": "A buy request submitted by a verified buyer for a listed Free Fire account. Contains buyer PII and is strictly isolated.",
+      "type": "object",
+      "properties": {
+        "accountId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Reference ID of the requested account document."
+        },
+        "accountTitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Snapshot of the account title at order time."
+        },
+        "accountGameUid": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Snapshot of the account Free Fire UID."
+        },
+        "accountPriceLkr": {
+          "type": "number",
+          "description": "Snapshot of the account price in LKR matching the live account document."
+        },
+        "buyerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Authenticated buyer Firebase UID."
+        },
+        "buyerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150,
+          "description": "Authenticated verified buyer email."
+        },
+        "buyerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Buyer full name or display name."
+        },
+        "buyerPhone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]+$",
+          "description": "Buyer WhatsApp or phone number."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Bank Transfer", "EzCash", "mCash", "Direct Meet"],
+          "description": "Preferred payment method."
+        },
+        "buyerNote": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Optional note from buyer."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "contacted", "completed", "cancelled"],
+          "description": "Order workflow state."
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Internal seller status note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was placed."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was last updated."
+        }
+      },
+      "required": [
+        "accountId",
+        "accountTitle",
+        "accountGameUid",
+        "accountPriceLkr",
+        "buyerUid",
+        "buyerEmail",
+        "buyerName",
+        "buyerPhone",
+        "paymentMethod",
+        "buyerNote",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreSettings": {
+      "title": "Store Settings",
+      "description": "Publicly readable store branding and contact configuration managed solely by admins.",
+      "type": "object",
+      "properties": {
+        "storeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Store brand name."
+        },
+        "sellerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Seller display name."
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 140,
+          "description": "Short storefront tagline."
+        },
+        "whatsappDisplay": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "description": "Human-readable WhatsApp number."
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 15,
+          "pattern": "^[0-9]+$",
+          "description": "International digits-only WhatsApp number for wa.me links."
+        },
+        "announcement": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional slim storefront notice bar text."
+        },
+        "paymentInfo": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Payment instructions displayed to buyers during checkout."
+        },
+        "whatsappChannelUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional HTTPS link to the official WhatsApp update channel."
+        },
+        "youtubeUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional HTTPS link to the official YouTube channel."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest settings update."
+        }
+      },
+      "required": [
+        "storeName",
+        "sellerName",
+        "tagline",
+        "whatsappDisplay",
+        "whatsappNumber",
+        "announcement",
+        "paymentInfo",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "Admin Record",
+      "description": "Explicit RBAC grant document allowing a verified user UID to access the Admin Panel.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150,
+          "description": "Email address of the granted admin."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional role note or display name."
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the admin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["email", "label", "grantedBy", "createdAt"]
+    },
+    "AdminEmailRecord": {
+      "title": "Approved Admin Email",
+      "description": "Allowlisted verified Gmail/Google email authorized to access the Admin Panel.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150,
+          "description": "Normalized lowercase email address allowed to access Admin Panel."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional display label or note."
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the admin who approved this email."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when email access was granted."
+        }
+      },
+      "required": ["email", "label", "grantedBy", "createdAt"]
+    },
+    "MediaAsset": {
+      "title": "Compressed Screenshot Media",
+      "description": "Write-once compressed image screenshot uploaded by a verified admin from device gallery.",
+      "type": "object",
+      "properties": {
+        "dataUrl": {
+          "type": "string",
+          "minLength": 30,
+          "maxLength": 200000,
+          "description": "Base64-encoded compressed image data URL (jpeg, png, or webp)."
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp"],
+          "description": "Image MIME type."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the admin who uploaded the screenshot."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the screenshot was uploaded."
+        }
+      },
+      "required": ["dataUrl", "mimeType", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Public storefront catalog of Free Fire accounts. Admin-only writes."
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Compressed screenshot blobs readable individually by ID; admin-only creates and deletes."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Buyer purchase orders containing PII. Readable only by owning buyer or admin."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Public store display config (doc id: store). Admin-only writes."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "RBAC admin roster by UID. Managed strictly by existing verified admins."
+    },
+    "/adminEmails/{emailKey}": {
+      "schema": { "$ref": "#/entities/AdminEmailRecord" },
+      "description": "RBAC approved admin email roster. Managed strictly by existing verified admins."
+    }
+  }
+}
