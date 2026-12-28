@@ -23,7 +23,7 @@ import {
   type CompressedImageResult,
 } from './imageUpload';
 import {
-  BOOTSTRAPPED_ADMIN_EMAIL,
+  BOOTSTRAPPED_ADMIN_EMAILS,
   DEFAULT_STORE_SETTINGS,
   VALIDATION,
   type AccountFormInput,
@@ -202,23 +202,45 @@ function buildValidatedAccountPayload(input: AccountFormInput) {
 export async function checkIsAdminUser(uid: string, email: string | null | undefined, emailVerified: boolean): Promise<boolean> {
   if (!uid || !emailVerified) return false;
   const normalizedEmail = email?.trim().toLowerCase() ?? '';
-  if (normalizedEmail === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) return true;
+  if (BOOTSTRAPPED_ADMIN_EMAILS.some((adminEmail) => adminEmail.toLowerCase() === normalizedEmail)) {
+    return true;
+  }
   try {
     const uidSnap = await getDoc(doc(db, 'admins', uid));
     if (uidSnap.exists()) return true;
   } catch {
     // Continue checking email allowlist
   }
-  if (!normalizedEmail) return false;
-  try {
-    const key = normalizeEmailKey(normalizedEmail);
-    const emailSnap = await getDoc(doc(db, 'adminEmails', key));
-    if (!emailSnap.exists()) return false;
-    const storedEmail = String(emailSnap.data()?.email ?? '').trim().toLowerCase();
-    return storedEmail === normalizedEmail;
-  } catch {
-    return false;
+  if (!normalizedEmail || !VALIDATION.emailDocIdPattern.test(normalizedEmail)) return false;
+
+  const key = normalizeEmailKey(normalizedEmail);
+  const checks = [getDoc(doc(db, 'adminEmails', normalizedEmail))];
+  if (key && VALIDATION.idPattern.test(key) && key !== normalizedEmail) {
+    checks.push(getDoc(doc(db, 'adminEmails', key)));
   }
+
+  const results = await Promise.allSettled(checks);
+
+  const directResult = results[0];
+  if (directResult?.status === 'fulfilled' && directResult.value.exists()) {
+    const rawData = directResult.value.data();
+    if (!rawData || typeof rawData.email !== 'string' || !rawData.email.trim()) {
+      return true;
+    }
+    if (rawData.email.trim().toLowerCase() === normalizedEmail) {
+      return true;
+    }
+  }
+
+  const keyedResult = results[1];
+  if (keyedResult?.status === 'fulfilled' && keyedResult.value.exists()) {
+    const storedEmail = String(keyedResult.value.data()?.email ?? '').trim().toLowerCase();
+    if (storedEmail === normalizedEmail) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 export function subscribePublicAccounts(
@@ -592,10 +614,16 @@ export async function fetchAdminEmailsList(): Promise<AdminEmailEntry[]> {
   const colPath = 'adminEmails';
   try {
     const snap = await getDocs(query(collection(db, colPath), limit(100)));
-    return snap.docs.map((d) => ({
-      key: d.id,
-      ...(d.data() as Omit<AdminEmailEntry, 'key'>),
-    }));
+    return snap.docs.map((d) => {
+      const data = d.data() as Partial<Omit<AdminEmailEntry, 'key'>>;
+      return {
+        key: d.id,
+        email: typeof data.email === 'string' && data.email.trim() ? data.email.trim() : d.id,
+        label: typeof data.label === 'string' ? data.label : '',
+        grantedBy: typeof data.grantedBy === 'string' ? data.grantedBy : 'firebase-console',
+        createdAt: data.createdAt ?? null,
+      };
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, colPath);
   }
@@ -609,27 +637,39 @@ export async function addAdminEmail(params: { email: string; label: string }): P
   if (email.length < 5 || !email.includes('@') || !email.includes('.')) {
     throw new Error('Please enter a valid Gmail or Google email address.');
   }
-  const emailKey = normalizeEmailKey(email);
-  if (!VALIDATION.idPattern.test(emailKey) || emailKey.length > 128) {
+  if (!VALIDATION.emailDocIdPattern.test(email)) {
     throw new Error('This email address format cannot be added.');
   }
-  const path = `adminEmails/${emailKey}`;
+  const directRef = doc(db, 'adminEmails', email);
+  const path = `adminEmails/${email}`;
   try {
-    await setDoc(doc(db, 'adminEmails', emailKey), {
-      email,
-      label,
-      grantedBy: actorUid,
-      createdAt: serverTimestamp(),
-    });
+    const existingSnap = await getDoc(directRef);
+    if (existingSnap.exists()) {
+      await updateDoc(directRef, {
+        email,
+        label,
+      });
+    } else {
+      await setDoc(directRef, {
+        email,
+        label,
+        grantedBy: actorUid,
+        createdAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
 export async function removeAdminEmail(emailKey: string): Promise<void> {
-  const path = `adminEmails/${emailKey}`;
+  const docId = emailKey.trim();
+  if (!VALIDATION.emailDocIdPattern.test(docId)) {
+    throw new Error('Invalid admin email record ID.');
+  }
+  const path = `adminEmails/${docId}`;
   try {
-    await deleteDoc(doc(db, 'adminEmails', emailKey));
+    await deleteDoc(doc(db, 'adminEmails', docId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

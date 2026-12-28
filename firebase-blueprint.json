@@ -415,7 +415,7 @@
     },
     "/adminEmails/{emailKey}": {
       "schema": { "$ref": "#/entities/AdminEmailRecord" },
-      "description": "RBAC approved admin email roster. Managed strictly by existing verified admins."
+      "description": "RBAC approved admin email roster (doc ID may be exact lowercase Gmail or sanitized email key). Managed by existing verified admins or directly in Firebase Console."
     }
   }
 }

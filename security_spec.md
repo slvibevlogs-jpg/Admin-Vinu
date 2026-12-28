@@ -1,12 +1,12 @@
 # Security Specification — Vinu Store
 
 ## 1. Data Invariants
-1. **Public Catalog, Admin-Only Mutations (`/accounts/{accountId}`)**: Anyone may browse listed Free Fire accounts (`get`, `list`), but only a verified admin (`email_verified == true` and bootstrapped owner email `slvibevlogs@gmail.com` or existing `/admins/{uid}` document) may create, update, or delete accounts. No public account-submission path exists.
+1. **Public Catalog, Admin-Only Mutations (`/accounts/{accountId}`)**: Anyone may browse listed Free Fire accounts (`get`, `list`), but only a verified admin (`email_verified == true` and bootstrapped admin emails `slvibevlogs@gmail.com`, `pasindugilhara40@gmail.com`, `kenujapasandul24@gmail.com`, an approved `/adminEmails/{emailKey}` entry, or an existing `/admins/{uid}` document) may create, update, or delete accounts. No public account-submission path exists.
 2. **PII Isolation on Orders (`/orders/{orderId}`)**: Orders contain buyer phone numbers and emails. Read/list access is strictly restricted to the owning buyer (`resource.data.buyerUid == request.auth.uid`) or a verified admin.
 3. **Referential & Price Integrity**: On order creation, `accountId` must reference an existing `/accounts/{accountId}` document whose `status != 'sold'`, and `incoming().accountPriceLkr` must match that live document's `priceLkr`.
 4. **Immutable Ownership & Timestamps**: `createdAt`, `createdBy`, `buyerUid`, `buyerEmail`, `accountId`, and `accountPriceLkr` cannot change after creation. Timestamps must equal `request.time`.
 5. **Terminal State Protection**: Once an order reaches `completed` or `cancelled`, non-admins cannot modify it. Buyers may only transition their own `pending` order to `cancelled`.
-6. **Privilege Escalation Prevention (`/admins/{adminUid}`)**: Users cannot self-assign admin records or overwrite existing admin documents. Only existing verified admins can add or remove `/admins/{adminUid}`.
+6. **Privilege Escalation Prevention (`/admins/{adminUid}` & `/adminEmails/{emailKey}`)**: Users cannot self-assign admin records or overwrite existing admin documents. Only existing verified admins (or the project owner via Firebase Console) can add, update, or remove `/admins/{adminUid}` and `/adminEmails/{emailKey}`. Non-admins can only `get` their own email record and cannot `list` admin rosters.
 7. **Strict Keys & Bounds**: Every create validates both `keys().hasAll(...)` and `keys().hasOnly(...)`; every update validates `isValid[Entity](incoming())` and `affectedKeys().hasOnly(...)`. Every string and list has an explicit `.size()` bound.
 8. **Gallery Media Assets (`/media/{mediaId}`)**: Compressed screenshots uploaded from device gallery are stored write-once with strict MIME/base64 prefix checks and a 200KB size cap. Only verified admins may create or delete media documents; public visitors may `get` individual media docs by ID while blanket `list` scraping is denied.
 

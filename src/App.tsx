@@ -96,26 +96,40 @@ function StoreApp() {
     };
   }, []);
 
+  const recheckAdminAccess = useCallback(async (): Promise<boolean> => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      setIsAdmin(false);
+      setCheckingAdmin(false);
+      return false;
+    }
+    setCheckingAdmin(true);
+    try {
+      const allowed = await checkIsAdminUser(
+        currentUser.uid,
+        currentUser.email,
+        currentUser.emailVerified,
+      );
+      setIsAdmin(allowed);
+      return allowed;
+    } finally {
+      setCheckingAdmin(false);
+    }
+  }, []);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
       if (currentUser) {
-        setCheckingAdmin(true);
-        void checkIsAdminUser(
-          currentUser.uid,
-          currentUser.email,
-          currentUser.emailVerified,
-        )
-          .then((allowed) => setIsAdmin(allowed))
-          .finally(() => setCheckingAdmin(false));
+        void recheckAdminAccess();
       } else {
         setIsAdmin(false);
         setCheckingAdmin(false);
       }
     });
     return unsub;
-  }, []);
+  }, [recheckAdminAccess]);
 
   useEffect(() => {
     void fetchStoreSettings()
@@ -183,6 +197,7 @@ function StoreApp() {
           accounts={accounts}
           settings={settings}
           onSettingsUpdated={(next) => setSettings(next)}
+          onRecheckAdmin={recheckAdminAccess}
           onBackToStore={() => navigate('store')}
         />
         <OfflineIndicator />

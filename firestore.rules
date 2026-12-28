@@ -31,20 +31,51 @@ service cloud.firestore {
         id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailDocId(id) {
+      return id is string &&
+        id.size() >= 3 &&
+        id.size() <= 150 &&
+        id.matches('^[a-zA-Z0-9_.@+\\-]+$');
+    }
+
     function emailToKey(email) {
       return email.lower().replace('[^a-z0-9]', '_');
     }
 
+    function isApprovedDirectEmailDoc(emailLower) {
+      let directPath = /databases/$(database)/documents/adminEmails/$(emailLower);
+      return exists(directPath) && (
+        !('email' in get(directPath).data) ||
+        (get(directPath).data.email is string && get(directPath).data.email.lower() == emailLower)
+      );
+    }
+
+    function isApprovedKeyedEmailDoc(emailLower) {
+      let keyedPath = /databases/$(database)/documents/adminEmails/$(emailToKey(emailLower));
+      return exists(keyedPath) &&
+        get(keyedPath).data.email is string &&
+        get(keyedPath).data.email.lower() == emailLower;
+    }
+
     function isApprovedAdminEmail() {
-      let email = request.auth.token.email;
-      return email is string && email.size() >= 3 && email.size() <= 150 &&
-        exists(/databases/$(database)/documents/adminEmails/$(emailToKey(email))) &&
-        get(/databases/$(database)/documents/adminEmails/$(emailToKey(email))).data.email.lower() == email.lower();
+      let rawEmail = request.auth.token.email;
+      let emailLower = rawEmail is string ? rawEmail.lower() : '';
+      return rawEmail is string && rawEmail.size() >= 3 && rawEmail.size() <= 150 && (
+        isApprovedDirectEmailDoc(emailLower) ||
+        isApprovedKeyedEmailDoc(emailLower)
+      );
     }
 
     function isAdmin() {
       return isVerifiedUser() && (
-        request.auth.token.email == 'slvibevlogs@gmail.com' ||
+        (
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() in [
+            'slvibevlogs@gmail.com',
+            'pasindugilhara40@gmail.com',
+            'kenujapasandul24@gmail.com'
+          ]
+        ) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
         isApprovedAdminEmail()
       );
@@ -348,23 +379,42 @@ service cloud.firestore {
     }
 
     // ---------- /adminEmails/{emailKey} ----------
-    // Collision-safe allowlist so the owner can approve any Gmail without looking up UIDs
+    // Allows adding admins by exact lowercase Gmail (e.g. name@gmail.com) or sanitized key (name_gmail_com),
+    // either via the Admin Panel or directly in the Firebase Console.
     match /adminEmails/{emailKey} {
-      allow get: if isValidId(emailKey) && isVerifiedUser() && (
-        emailToKey(request.auth.token.email) == emailKey || isAdmin()
+      allow get: if isValidEmailDocId(emailKey) && isVerifiedUser() && (
+        (request.auth.token.email is string && (
+          request.auth.token.email.lower() == emailKey.lower() ||
+          emailToKey(request.auth.token.email) == emailKey
+        )) ||
+        isAdmin()
       );
       allow list: if isAdmin();
 
       allow create: if isVerifiedUser() &&
-        isValidId(emailKey) &&
+        isValidEmailDocId(emailKey) &&
         isValidAdminRecord(incoming()) &&
-        emailToKey(incoming().email) == emailKey &&
+        (
+          incoming().email.lower() == emailKey.lower() ||
+          emailToKey(incoming().email) == emailKey
+        ) &&
         incoming().grantedBy == request.auth.uid &&
         incoming().createdAt == request.time &&
         isAdmin();
 
-      allow update: if false;
-      allow delete: if isValidId(emailKey) && isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidEmailDocId(emailKey) &&
+        isValidAdminRecord(incoming()) &&
+        (
+          incoming().email.lower() == emailKey.lower() ||
+          emailToKey(incoming().email) == emailKey
+        ) &&
+        incoming().grantedBy == existing().grantedBy &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'label']);
+
+      allow delete: if isValidEmailDocId(emailKey) && isAdmin();
     }
   }
 }

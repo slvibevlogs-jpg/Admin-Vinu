@@ -4,6 +4,11 @@ import storeLogoUrl from '../assets/vinu-logo.jpg?inline';
 export const STORE_LOGO_PATH = storeLogoUrl;
 export const STORE_LOGO_FALLBACK_PATH = '/pwa-192x192.png';
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'slvibevlogs@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAILS = [
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  'pasindugilhara40@gmail.com',
+  'kenujapasandul24@gmail.com',
+] as const;
 
 export const REGIONS = ['SG', 'IND', 'BD', 'ME', 'TH', 'ID', 'Other'] as const;
 export type AccountRegion = (typeof REGIONS)[number];
@@ -53,6 +58,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 /** Validation constants mirrored verbatim from firebase-blueprint.json & firestore.rules */
 export const VALIDATION = {
   idPattern: /^[a-zA-Z0-9_-]+$/,
+  emailDocIdPattern: /^[a-zA-Z0-9_.@+-]{3,150}$/,
   uidDigitsPattern: /^[0-9]*$/,
   phonePattern: /^[0-9+\-\s]+$/,
   whatsappDigitsPattern: /^[0-9]+$/,

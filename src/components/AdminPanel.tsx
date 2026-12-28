@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  Database,
   ExternalLink,
   Eye,
   EyeOff,
@@ -15,6 +16,7 @@ import {
   Package,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   Shield,
@@ -25,6 +27,7 @@ import {
 import type { User } from 'firebase/auth';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
+  BOOTSTRAPPED_ADMIN_EMAILS,
   type AccountFormInput,
   type AccountRecord,
   type AccountStatus,
@@ -82,6 +85,7 @@ interface AdminPanelProps {
   accounts: AccountRecord[];
   settings: StoreSettings;
   onSettingsUpdated: (next: StoreSettings) => void;
+  onRecheckAdmin?: () => Promise<boolean>;
   onBackToStore: () => void;
 }
 
@@ -108,6 +112,7 @@ export function AdminPanel({
   accounts,
   settings,
   onSettingsUpdated,
+  onRecheckAdmin,
   onBackToStore,
 }: AdminPanelProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
@@ -164,6 +169,10 @@ export function AdminPanel({
   const [newAdminLabel, setNewAdminLabel] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedDeniedEmail, setCopiedDeniedEmail] = useState(false);
+  const [copiedDbId, setCopiedDbId] = useState(false);
+  const [copiedColName, setCopiedColName] = useState(false);
+  const [recheckingAccess, setRecheckingAccess] = useState(false);
+  const [recheckFeedback, setRecheckFeedback] = useState('');
 
   // Shared feedback
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -531,10 +540,40 @@ export function AdminPanel({
 
   const handleCopyDeniedEmail = () => {
     if (!user?.email) return;
-    void navigator.clipboard.writeText(user.email);
+    void navigator.clipboard.writeText(user.email.trim().toLowerCase());
     setCopiedDeniedEmail(true);
     setTimeout(() => setCopiedDeniedEmail(false), 1800);
   };
+
+  const handleCopyDatabaseId = () => {
+    void navigator.clipboard.writeText(firebaseConfig.firestoreDatabaseId);
+    setCopiedDbId(true);
+    setTimeout(() => setCopiedDbId(false), 1800);
+  };
+
+  const handleCopyCollectionName = () => {
+    void navigator.clipboard.writeText('adminEmails');
+    setCopiedColName(true);
+    setTimeout(() => setCopiedColName(false), 1800);
+  };
+
+  const handleRecheckAccess = async () => {
+    if (!onRecheckAdmin) return;
+    setRecheckingAccess(true);
+    setRecheckFeedback('');
+    try {
+      const allowed = await onRecheckAdmin();
+      if (!allowed) {
+        setRecheckFeedback(
+          'Not approved yet. In Firebase Console, make sure the Document ID in adminEmails matches your lowercase Gmail.',
+        );
+      }
+    } finally {
+      setRecheckingAccess(false);
+    }
+  };
+
+  const firestoreAdminEmailsUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firebaseConfig.firestoreDatabaseId}/data/~2FadminEmails`;
 
   // Loading initial server auth status
   if (appStatusLoading) {
@@ -785,7 +824,7 @@ export function AdminPanel({
   if (!isAdmin) {
     return (
       <div className="min-h-screen bg-[#080B12] flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-[#0F1623] border border-slate-800 rounded-2xl p-8 text-center space-y-5">
+        <div className="w-full max-w-md bg-[#0F1623] border border-slate-800 rounded-2xl p-7 sm:p-8 text-center space-y-5">
           <Shield className="w-10 h-10 text-rose-400 mx-auto" />
           <div className="space-y-2">
             <h1 className="font-display text-3xl font-bold text-white">Gmail Not Approved Yet</h1>
@@ -796,8 +835,8 @@ export function AdminPanel({
 
           <div className="bg-[#080B12] border border-slate-800 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
             <div className="min-w-0 text-left">
-              <p className="text-[11px] uppercase tracking-wider text-slate-500">Signed-in Gmail</p>
-              <p className="text-sm font-mono text-white truncate">{user.email}</p>
+              <p className="text-[11px] uppercase tracking-wider text-slate-500">Signed-in Gmail (Document ID)</p>
+              <p className="text-sm font-mono text-white truncate">{user.email?.toLowerCase()}</p>
             </div>
             <button
               type="button"
@@ -809,24 +848,64 @@ export function AdminPanel({
             </button>
           </div>
 
-          <p className="text-xs text-slate-400 leading-relaxed bg-sky-500/10 border border-sky-500/20 rounded-lg px-3.5 py-2.5 text-left">
-            To allow this Gmail: sign in once with <span className="text-sky-300 font-medium">{BOOTSTRAPPED_ADMIN_EMAIL}</span>, open <span className="text-white font-medium">Admins → Allow Gmail</span>, and paste the email above.
-          </p>
+          <div className="text-xs text-slate-300 leading-relaxed bg-sky-500/10 border border-sky-500/20 rounded-xl px-3.5 py-3 text-left space-y-2">
+            <p className="font-semibold text-sky-300">Add Directly in Firebase Console (No App Update Needed):</p>
+            <ol className="list-decimal list-inside space-y-1 text-slate-300">
+              <li>
+                Open Firestore collection <span className="font-mono text-white">adminEmails</span>
+              </li>
+              <li>
+                Click <span className="text-white font-medium">+ Add document</span> and set <span className="text-white font-medium">Document ID</span> to your lowercase Gmail above
+              </li>
+              <li>
+                Save, then tap <span className="text-emerald-300 font-medium">Refresh Access</span> below
+              </li>
+            </ol>
+            <p className="text-[11px] text-slate-400 pt-1">
+              Or sign in with <span className="text-sky-300">{BOOTSTRAPPED_ADMIN_EMAIL}</span> and add it inside Admins → Allow Any Gmail.
+            </p>
+          </div>
 
-          <div className="space-y-3 pt-1">
+          {recheckFeedback && (
+            <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 text-left">
+              {recheckFeedback}
+            </p>
+          )}
+
+          <div className="space-y-2.5 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={recheckingAccess}
+                onClick={() => void handleRecheckAccess()}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 ${recheckingAccess ? 'animate-spin' : ''}`} />
+                {recheckingAccess ? 'Checking...' : 'Refresh Access'}
+              </button>
+              <a
+                href={firestoreAdminEmailsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 font-semibold text-sm rounded-lg transition-colors"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Firebase Console
+              </a>
+            </div>
             <PWAInstallButton variant="full" label="Install Admin App" />
-            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
               <button
                 type="button"
                 onClick={() => void signOutUser()}
-                className="px-5 py-2.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm rounded-lg transition-colors cursor-pointer"
+                className="flex-1 px-4 py-2.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm rounded-lg transition-colors cursor-pointer"
               >
                 Switch Google Account
               </button>
               <button
                 type="button"
                 onClick={() => void handleLockAndSignOut()}
-                className="px-5 py-2.5 border border-slate-700 hover:border-slate-500 text-slate-200 text-sm font-medium rounded-lg transition-colors cursor-pointer"
+                className="flex-1 px-4 py-2.5 border border-slate-700 hover:border-slate-500 text-slate-200 text-sm font-medium rounded-lg transition-colors cursor-pointer"
               >
                 {isStaticHost ? 'Back to Login' : 'Lock Panel'}
               </button>
@@ -1704,6 +1783,76 @@ export function AdminPanel({
                 </button>
               </form>
 
+              {/* Direct Firebase Console method (zero app update or redeploy required) */}
+              <div className="bg-[#0F1623] border border-emerald-500/30 rounded-xl p-6 space-y-4">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0 mt-0.5">
+                      <Database className="w-4 h-4 text-emerald-400" />
+                    </div>
+                    <div>
+                      <h2 className="font-display text-2xl font-bold text-white">Add Directly from Firebase Console</h2>
+                      <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                        You can approve any new Gmail directly inside Firestore without updating or redeploying this app.
+                      </p>
+                    </div>
+                  </div>
+                  <a
+                    href={firestoreAdminEmailsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold rounded-lg transition-colors shrink-0"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open Firestore adminEmails
+                  </a>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="bg-[#080B12] border border-slate-800 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-500">Collection Name</p>
+                      <p className="font-mono text-white truncate">adminEmails</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyCollectionName}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-md cursor-pointer shrink-0"
+                    >
+                      {copiedColName ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                      {copiedColName ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+
+                  <div className="bg-[#080B12] border border-slate-800 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-500">Database ID</p>
+                      <p className="font-mono text-white truncate">{firebaseConfig.firestoreDatabaseId}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyDatabaseId}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-md cursor-pointer shrink-0"
+                    >
+                      {copiedDbId ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                      {copiedDbId ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+
+                <ol className="list-decimal list-inside space-y-1.5 text-xs text-slate-300 bg-[#080B12] border border-slate-800 rounded-lg p-3.5">
+                  <li>
+                    Open the <span className="font-mono text-emerald-300">adminEmails</span> collection in Firebase Firestore (check the Database ID above).
+                  </li>
+                  <li>
+                    Click <span className="text-white font-medium">+ Add document</span> and set the <span className="text-white font-medium">Document ID</span> to the exact lowercase Gmail (example: <span className="font-mono text-sky-300">example@gmail.com</span>). Do not use Auto-ID.
+                  </li>
+                  <li>
+                    Add field <span className="font-mono text-white">email</span> (type <span className="text-slate-200">string</span>) = <span className="font-mono text-sky-300">example@gmail.com</span> (optional) and click <span className="text-white font-medium">Save</span>. Access activates immediately!
+                  </li>
+                </ol>
+              </div>
+
               {/* Current app + approved Gmail list */}
               <div className="bg-[#0F1623] border border-slate-800 rounded-xl p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1754,6 +1903,21 @@ export function AdminPanel({
                     </div>
                     <span className="text-xs text-emerald-400 font-medium">Owner</span>
                   </div>
+
+                  {BOOTSTRAPPED_ADMIN_EMAILS.filter(
+                    (email) => email.toLowerCase() !== BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase(),
+                  ).map((email) => (
+                    <div
+                      key={email}
+                      className="flex items-center justify-between gap-4 pt-3 border-t border-slate-800/70"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-white font-medium truncate">{email}</p>
+                        <p className="text-xs text-slate-400">Built-in Approved Admin Gmail</p>
+                      </div>
+                      <span className="text-xs text-sky-400 font-medium shrink-0">Built-in</span>
+                    </div>
+                  ))}
 
                   {adminEmails.map((entry) => (
                     <div
